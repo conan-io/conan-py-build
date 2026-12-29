@@ -2,6 +2,7 @@
 import subprocess
 import sys
 from pathlib import Path
+from unittest.mock import Mock
 
 import pytest
 
@@ -11,6 +12,7 @@ from conan_py_build.wheel_deploy import _set_deploy_rpath, _get_rpaths_darwin, _
 
 from conan_py_build.build import (
     _parse_config,
+    _resolve_default_profiles,
     _read_version_from_file,
     _resolve_version,
     _get_sdist_config,
@@ -86,6 +88,28 @@ def test_parse_config_custom_profiles_and_build_dir():
         "build-dir": "/tmp/build",
     })
     assert cfg == {"host_profile": "linux", "build_profile": "macos", "build_dir": "/tmp/build"}
+
+
+@pytest.mark.parametrize("autodetect", [False, True])
+def test_missing_compiler_does_not_save_incomplete_profile(tmp_path, monkeypatch, autodetect):
+    monkeypatch.setenv("CONAN_PY_BUILD_PROFILE_AUTODETECT", "1" if autodetect else "0")
+    api = Mock()
+    api.config.home.return_value = str(tmp_path)
+    detected = api.profiles.detect.return_value
+    detected.settings = {"os": "Linux"}
+    detected.dumps.return_value = "[settings]\nos=Linux\n"
+
+    local = tmp_path / "conan-py-build.profile"
+    if autodetect:
+        local.write_text("[settings]\ncompiler=gcc\n")
+
+    with pytest.raises(RuntimeError, match="No compiler detected.*toolchain"):
+        _resolve_default_profiles(api, tmp_path, "default", "default")
+
+    if autodetect:
+        assert local.read_text() == "[settings]\ncompiler=gcc\n"
+    else:
+        assert not (tmp_path / "profiles" / "default").exists()
 
 
 @pytest.mark.parametrize("content,expected", [
@@ -440,7 +464,9 @@ def test_resolve_conanfile_path(tmp_path):
 def test_resolve_conanfile_path_rejects_txt(tmp_path):
     """Raises when only conanfile.txt exists (py=True allows only .py)."""
     (tmp_path / "conanfile.txt").write_text("")
-    with pytest.raises(ConanException, match="Conanfile not found"):
+    # Conan 2.36+ explains why it cannot use the .txt file instead.
+    message = r"Conanfile not found|A conanfile\.py is needed, .*conanfile\.txt is not acceptable"
+    with pytest.raises(ConanException, match=message):
         _resolve_conanfile_path(".", tmp_path)
 
 
