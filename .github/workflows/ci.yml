@@ -43,10 +43,10 @@ jobs:
             py: "3.10"
           - runner: ubuntu-latest
             py: "3.14"
-          - runner: macos-14
+          - runner: macos-15
             py: "3.10"
             hostprofile: "-C host-profile=../profiles/macos.jinja"
-          - runner: macos-14
+          - runner: macos-15
             py: "3.14"
             hostprofile: "-C host-profile=../profiles/macos.jinja"
           - runner: windows-latest
@@ -132,7 +132,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        runner: [ubuntu-latest, macos-14, windows-latest]
+        runner: [ubuntu-latest, macos-15, windows-latest]
     runs-on: ${{ matrix.runner }}
     env:
       CONAN_PY_BUILD_PROFILE_AUTODETECT: "1"
